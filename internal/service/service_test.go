@@ -113,3 +113,108 @@ func TestCompareService(t *testing.T) {
 		t.Errorf("expected invalid version, got %v", err)
 	}
 }
+
+func TestResolveBatchKeepsIndependentDependencyTrees(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+
+	publications := []PublishInput{
+		{PackageName: "lib-a", Version: "1.0.0"},
+		{PackageName: "lib-b", Version: "1.0.0"},
+		{
+			PackageName: "app-a",
+			Version:     "1.0.0",
+			Dependencies: []DependencyInput{
+				{PackageName: "lib-a", Constraint: "1.0.0"},
+			},
+		},
+		{
+			PackageName: "app-b",
+			Version:     "1.0.0",
+			Dependencies: []DependencyInput{
+				{PackageName: "lib-b", Constraint: "1.0.0"},
+			},
+		},
+	}
+	for _, publication := range publications {
+		if _, err := svc.Publish(ctx, publication); err != nil {
+			t.Fatalf("publish %s@%s: %v", publication.PackageName, publication.Version, err)
+		}
+	}
+
+	batch, err := svc.ResolveBatch(ctx, []BatchInput{
+		{PackageName: "app-a", Constraint: "1.0.0"},
+		{PackageName: "app-b", Constraint: "1.0.0"},
+	})
+	if err != nil {
+		t.Fatalf("resolve two-root batch: %v", err)
+	}
+	if batch.Succeeded != 2 || batch.Failed != 0 {
+		t.Errorf("two-root counts = succeeded %d, failed %d; want succeeded 2, failed 0", batch.Succeeded, batch.Failed)
+	}
+	if len(batch.Results) != 2 {
+		t.Fatalf("two-root results = %d, want 2", len(batch.Results))
+	}
+
+	assertResolvedTree := func(label string, resultIndex int, wantRoot, wantChild string) {
+		t.Helper()
+		result := batch.Results[resultIndex]
+		if result.PackageName != wantRoot || result.Constraint != "1.0.0" {
+			t.Errorf("%s entry = package %q, constraint %q; want package %q, constraint 1.0.0", label, result.PackageName, result.Constraint, wantRoot)
+		}
+		if result.ErrorMessage != "" {
+			t.Errorf("%s error = %q, want empty", label, result.ErrorMessage)
+		}
+		if result.Tree == nil {
+			t.Errorf("%s tree is nil", label)
+			return
+		}
+		if result.Tree.PackageName != wantRoot || result.Tree.Version != "1.0.0" {
+			t.Errorf("%s root = %s@%s, want %s@1.0.0", label, result.Tree.PackageName, result.Tree.Version, wantRoot)
+		}
+		if len(result.Tree.Children) != 1 {
+			t.Errorf("%s child count = %d, want 1", label, len(result.Tree.Children))
+			return
+		}
+		child := result.Tree.Children[0]
+		if child.PackageName != wantChild || child.Version != "1.0.0" {
+			t.Errorf("%s child = %s@%s, want %s@1.0.0", label, child.PackageName, child.Version, wantChild)
+		}
+	}
+
+	assertResolvedTree("first two-root result", 0, "app-a", "lib-a")
+	assertResolvedTree("second two-root result", 1, "app-b", "lib-b")
+
+	single, err := svc.ResolveBatch(ctx, []BatchInput{
+		{PackageName: "app-a", Constraint: "1.0.0"},
+	})
+	if err != nil {
+		t.Fatalf("resolve app-a single-root batch: %v", err)
+	}
+	if single.Succeeded != 1 || single.Failed != 0 {
+		t.Errorf("single-root counts = succeeded %d, failed %d; want succeeded 1, failed 0", single.Succeeded, single.Failed)
+	}
+	if len(single.Results) != 1 {
+		t.Fatalf("single-root results = %d, want 1", len(single.Results))
+	}
+	singleResult := single.Results[0]
+	if singleResult.PackageName != "app-a" || singleResult.Constraint != "1.0.0" {
+		t.Errorf("single-root entry = package %q, constraint %q; want package app-a, constraint 1.0.0", singleResult.PackageName, singleResult.Constraint)
+	}
+	if singleResult.ErrorMessage != "" {
+		t.Errorf("single-root error = %q, want empty", singleResult.ErrorMessage)
+	}
+	if singleResult.Tree == nil {
+		t.Fatal("single-root tree is nil")
+	}
+	if singleResult.Tree.PackageName != "app-a" || singleResult.Tree.Version != "1.0.0" {
+		t.Errorf("single-root root = %s@%s, want app-a@1.0.0", singleResult.Tree.PackageName, singleResult.Tree.Version)
+	}
+	if len(singleResult.Tree.Children) != 1 {
+		t.Fatalf("single-root child count = %d, want 1", len(singleResult.Tree.Children))
+	}
+	singleChild := singleResult.Tree.Children[0]
+	if singleChild.PackageName != "lib-a" || singleChild.Version != "1.0.0" {
+		t.Errorf("single-root child = %s@%s, want lib-a@1.0.0", singleChild.PackageName, singleChild.Version)
+	}
+}

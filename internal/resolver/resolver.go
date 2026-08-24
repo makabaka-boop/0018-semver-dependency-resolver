@@ -36,14 +36,16 @@ func (w *Workspace) Reset() {
 	w.childRefs = w.childRefs[:0]
 }
 
-// takeChildren reserves a contiguous set of child references for one node.
+// takeChildren allocates an independent slice to hold the child references
+// for one node. The slice must not alias the workspace's own storage, because
+// resolved nodes are returned to callers and may outlive the workspace across
+// several independent resolutions in a batch; aliasing would let a later
+// resolution overwrite an earlier node's children in place.
 func (w *Workspace) takeChildren(count int) []*Node {
 	if count == 0 {
 		return nil
 	}
-	start := len(w.childRefs)
-	w.childRefs = append(w.childRefs, make([]*Node, count)...)
-	return w.childRefs[start : start+count]
+	return make([]*Node, count)
 }
 
 // Resolver resolves dependency trees from stored version data.
