@@ -1,0 +1,9 @@
+*.exe
+*.log
+data/
+.git
+.gitignore
+node_modules/
+vendor/
+dist/
+resolver
