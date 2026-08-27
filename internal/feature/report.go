@@ -119,12 +119,13 @@ func detectConflictsContext(ctx context.Context, selections []resolver.Selection
 	var wg sync.WaitGroup
 	for i := range conflicts {
 		conflict := &conflicts[i]
-		workers := len(conflict.Versions)
-		if workers > 2 {
-			workers = 2
-		}
-		wg.Add(workers)
-		for j, version := range byName[conflict.PackageName].versions {
+		versions := byName[conflict.PackageName].versions
+		// Every spawned goroutine must call wg.Done exactly once, so Add and
+		// the loop must cover the same set of slots. Capping the Add counter
+		// below the number of goroutines made WaitGroup go negative when a
+		// package resolved to more than two versions, panicking the process.
+		wg.Add(len(versions))
+		for j, version := range versions {
 			go func(slot int, selected string) {
 				defer wg.Done()
 				select {
