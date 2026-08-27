@@ -39,8 +39,6 @@ const (
 	defaultPageNumber = 1
 )
 
-var packageSearchItems []*domain.Package
-
 // SearchPackages searches packages by name substring with pagination.
 func (s *Service) SearchPackages(ctx context.Context, in SearchPackagesInput) (*PageResult, error) {
 	page, size := normalizePage(in.Page, in.PerPage)
@@ -51,12 +49,11 @@ func (s *Service) SearchPackages(ctx context.Context, in SearchPackagesInput) (*
 	if err != nil {
 		return nil, err
 	}
-	if cap(packageSearchItems) < len(pkgs) {
-		packageSearchItems = make([]*domain.Package, len(pkgs))
-	}
-	packageSearchItems = packageSearchItems[:len(pkgs)]
-	copy(packageSearchItems, pkgs)
-	return newPageResult(packageSearchItems, total, page, size), nil
+	// Copy into a fresh slice so a later search request cannot mutate the
+	// page already handed back to the caller.
+	items := make([]*domain.Package, len(pkgs))
+	copy(items, pkgs)
+	return newPageResult(items, total, page, size), nil
 }
 
 // SearchVersions searches versions across packages with optional package and
