@@ -188,7 +188,7 @@ type ResolveInput struct {
 
 // Resolve resolves the dependency tree for a package.
 func (s *Service) Resolve(ctx context.Context, in ResolveInput) (*resolver.Node, error) {
-	node, _, err := s.resolveCore(context.Background(), in.PackageName, in.Constraint)
+	node, _, err := s.resolveCore(ctx, in.PackageName, in.Constraint)
 	return node, err
 }
 
@@ -197,6 +197,9 @@ func (s *Service) Resolve(ctx context.Context, in ResolveInput) (*resolver.Node,
 // Lockfile, Report and Batch so that validation and error mapping stay in one
 // place.
 func (s *Service) resolveCore(ctx context.Context, packageName, constraint string) (*resolver.Node, []resolver.Selection, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrRequestCanceled, err)
+	}
 	if !domain.ValidPackageName(packageName) {
 		return nil, nil, ErrInvalidPackage
 	}

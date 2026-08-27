@@ -99,6 +99,36 @@ func TestFullPublishResolveYank(t *testing.T) {
 	}
 }
 
+func TestResolveCanceledContext(t *testing.T) {
+	svc := newTestService(t)
+	setupCtx := context.Background()
+
+	if _, err := svc.Publish(setupCtx, PublishInput{PackageName: "dep", Version: "1.0.0"}); err != nil {
+		t.Fatalf("publish dep: %v", err)
+	}
+	if _, err := svc.Publish(setupCtx, PublishInput{
+		PackageName: "root",
+		Version:     "1.0.0",
+		Dependencies: []DependencyInput{{
+			PackageName: "dep",
+			Constraint:  ">=1.0.0",
+		}},
+	}); err != nil {
+		t.Fatalf("publish root: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	node, err := svc.Resolve(ctx, ResolveInput{PackageName: "root", Constraint: ">=1.0.0"})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("resolve error = %v, want context.Canceled", err)
+	}
+	if node != nil {
+		t.Errorf("resolve tree = %+v, want nil for canceled request", node)
+	}
+}
+
 func TestCompareService(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()

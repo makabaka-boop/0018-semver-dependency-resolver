@@ -5,6 +5,11 @@ import (
 	"net/http"
 )
 
+// statusClientClosedRequest is returned when the client canceled the request
+// before the server could finish processing. It mirrors nginx's 499 status so
+// callers can distinguish abandoned requests from genuine server errors.
+const statusClientClosedRequest = 499
+
 // errorBody is the standardized error response envelope.
 type errorBody struct {
 	Error errorDetail `json:"error"`

@@ -138,6 +138,8 @@ type yankRequest struct {
 // writeServiceError maps service errors to HTTP status codes.
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, service.ErrRequestCanceled):
+		writeError(w, statusClientClosedRequest, "request_canceled", errorText(err))
 	case errors.Is(err, service.ErrInvalidVersion):
 		writeError(w, http.StatusBadRequest, "invalid_version", errorText(err))
 	case errors.Is(err, service.ErrInvalidConstraint):
