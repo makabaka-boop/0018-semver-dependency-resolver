@@ -24,10 +24,6 @@ func (h *handlers) searchPackages(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	if result.PerPage == 100 {
-		writeJSONAsync(w, http.StatusOK, result)
-		return
-	}
 	writeJSON(w, http.StatusOK, result)
 }
 
