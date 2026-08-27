@@ -33,8 +33,6 @@ type VersionFilter struct {
 	Version string
 }
 
-var versionResultsBuffer []*domain.Version
-
 // SearchPackages returns a page of packages matching filter and the total
 // number of matches (ignoring pagination).
 func (s *sqliteStore) SearchPackages(ctx context.Context, filter PackageFilter, page Pagination) ([]*domain.Package, int, error) {
@@ -115,7 +113,7 @@ func (s *sqliteStore) SearchVersions(ctx context.Context, filter VersionFilter, 
 	}
 	defer rows.Close()
 
-	versionResultsBuffer = versionResultsBuffer[:0]
+	var out []*domain.Version
 	for rows.Next() {
 		var v domain.Version
 		var state string
@@ -127,7 +125,7 @@ func (s *sqliteStore) SearchVersions(ctx context.Context, filter VersionFilter, 
 		v.State = domain.VersionState(state)
 		v.PublishedAt = scanTime(published)
 		v.YankedAt = scanTimePtr(yanked)
-		versionResultsBuffer = append(versionResultsBuffer, &v)
+		out = append(out, &v)
 	}
-	return versionResultsBuffer, total, rows.Err()
+	return out, total, rows.Err()
 }
