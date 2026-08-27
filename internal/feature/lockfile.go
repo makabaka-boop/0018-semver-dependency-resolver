@@ -43,7 +43,15 @@ func (a *LockfileAccumulator) Build(root *resolver.Node) *Lockfile {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	// Reset all per-build state so each request reflects only its own
+	// dependency tree. The accumulator is reused across requests on a shared
+	// service instance; failing to clear `seen` would leak packages from prior
+	// requests and produce incomplete lockfiles (e.g. a transitive dependency
+	// already recorded for an earlier root would be wrongly skipped).
 	a.entries = a.entries[:0]
+	for k := range a.seen {
+		delete(a.seen, k)
+	}
 	var walk func(n *resolver.Node)
 	walk = func(n *resolver.Node) {
 		if n == nil || a.seen[n.PackageName] {

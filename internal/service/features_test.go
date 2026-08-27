@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"semver-resolver/internal/feature"
 )
 
 func TestLockfile(t *testing.T) {
@@ -24,6 +26,65 @@ func TestLockfile(t *testing.T) {
 	if entries["a"] != "1.0.0" || entries["b"] != "1.2.0" {
 		t.Errorf("entries = %v", entries)
 	}
+}
+
+func TestLockfileRequestsAreIndependent(t *testing.T) {
+	ctx := context.Background()
+	dependency := []DependencyInput{{PackageName: "b", Constraint: "1.0.0"}}
+
+	seed := func(t *testing.T, svc *Service) {
+		t.Helper()
+		mustPublish(t, svc, ctx, "b", "1.0.0", nil)
+		mustPublish(t, svc, ctx, "a", "1.0.0", dependency)
+		mustPublish(t, svc, ctx, "c", "1.0.0", dependency)
+	}
+	assertEntries := func(t *testing.T, label string, lf *feature.Lockfile, want map[string]string) {
+		t.Helper()
+		got := make(map[string]string, len(lf.Entries))
+		for _, entry := range lf.Entries {
+			got[entry.PackageName] = entry.Version
+		}
+		if len(lf.Entries) != len(want) {
+			t.Errorf("%s entries = %+v, want exactly %v", label, lf.Entries, want)
+		}
+		for packageName, version := range want {
+			if got[packageName] != version {
+				t.Errorf("%s entry %s = %q, want %q; all entries = %+v", label, packageName, got[packageName], version, lf.Entries)
+			}
+		}
+	}
+
+	shared := newTestService(t)
+	seed(t, shared)
+
+	aLockfile, err := shared.Lockfile(ctx, ResolveInput{PackageName: "a", Constraint: "1.0.0"})
+	if err != nil {
+		t.Fatalf("lockfile a on shared service: %v", err)
+	}
+	assertEntries(t, "first shared request", aLockfile, map[string]string{
+		"a": "1.0.0",
+		"b": "1.0.0",
+	})
+
+	cAfterA, err := shared.Lockfile(ctx, ResolveInput{PackageName: "c", Constraint: "1.0.0"})
+	if err != nil {
+		t.Fatalf("lockfile c after a on shared service: %v", err)
+	}
+	assertEntries(t, "second shared request", cAfterA, map[string]string{
+		"b": "1.0.0",
+		"c": "1.0.0",
+	})
+
+	fresh := newTestService(t)
+	seed(t, fresh)
+	cAlone, err := fresh.Lockfile(ctx, ResolveInput{PackageName: "c", Constraint: "1.0.0"})
+	if err != nil {
+		t.Fatalf("lockfile c on fresh service: %v", err)
+	}
+	assertEntries(t, "fresh request", cAlone, map[string]string{
+		"b": "1.0.0",
+		"c": "1.0.0",
+	})
 }
 
 func TestReport(t *testing.T) {
